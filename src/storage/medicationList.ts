@@ -1,11 +1,13 @@
 import type { Medication } from '../domain/types'
 import type { Change } from './medicationChanges'
-import { loadMedications, readMedications, saveMedications } from './medicationsStorage'
+import { loadMedications, readStored, saveMedications } from './medicationsStorage'
 
 /** O que a tela mostra: a lista atual e se há alterações que não foram gravadas. */
 export interface ListView {
   readonly meds: readonly Medication[]
   readonly unsaved: boolean
+  /** Algum conteúdo salvo não pôde ser lido desde que a aba foi aberta. */
+  readonly damaged: boolean
 }
 
 /**
@@ -23,16 +25,18 @@ export interface MedicationList {
 export function createMedicationList(): MedicationList {
   let meds: readonly Medication[] = loadMedications()
   let pending: Change[] = []
+  let damaged = false
 
   function refresh(): void {
-    const stored = readMedications()
+    const { meds: stored, damaged: storedDamaged } = readStored()
+    damaged ||= storedDamaged
     // Leitura falhou: mantém a memória, para não apagar da tela o que só existe aqui.
     if (stored === null) return
     meds = pending.reduce<readonly Medication[]>((current, change) => change(current), stored)
   }
 
   function view(): ListView {
-    return { meds, unsaved: pending.length > 0 }
+    return { meds, unsaved: pending.length > 0, damaged }
   }
 
   function save(): void {

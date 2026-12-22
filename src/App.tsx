@@ -51,6 +51,7 @@ export function App() {
   const [now, setNow] = useState(() => new Date())
   const [dialog, setDialog] = useState<DialogState | null>(null)
   const [undo, setUndo] = useState<UndoState | null>(null)
+  const [damageDismissed, setDamageDismissed] = useState(false)
   const lastTapRef = useRef(0)
   const meds = view.meds
 
@@ -170,6 +171,25 @@ export function App() {
         <p role="alert" className="rounded-xl bg-red-700 p-4 text-lg font-bold text-white">
           Não foi possível salvar neste aparelho. A última alteração será perdida ao fechar o app.
         </p>
+      )}
+
+      {view.damaged && !damageDismissed && (
+        <div
+          role="alert"
+          className="flex flex-col gap-3 rounded-xl border-2 border-amber-600 bg-amber-100 p-4 text-lg text-amber-950"
+        >
+          <p>
+            <strong>Parte dos dados salvos não pôde ser lida.</strong> Confira se falta algum
+            remédio na lista. O conteúdo original continua guardado neste aparelho.
+          </p>
+          <button
+            type="button"
+            onClick={() => setDamageDismissed(true)}
+            className="min-h-12 rounded-xl border-2 border-amber-950 font-bold active:bg-amber-200"
+          >
+            Entendi
+          </button>
+        </div>
       )}
 
       {meds.length === 0 ? (

@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Medication } from '../domain/types'
-import { loadMedications, readMedications, saveMedications } from './medicationsStorage'
+import { BACKUP_KEY, loadMedications, readStored, saveMedications } from './medicationsStorage'
 
 const KEY = 'meds_tracker_v1'
 
@@ -43,6 +43,7 @@ describe('saveMedications', () => {
 
   it('propaga o erro quando não consegue gravar', () => {
     vi.stubGlobal('localStorage', {
+      getItem: () => null,
       setItem: () => {
         throw new Error('QuotaExceededError')
       },
@@ -106,19 +107,19 @@ describe('loadMedications', () => {
   })
 })
 
-describe('readMedications', () => {
+describe('readStored', () => {
   it('retorna lista vazia quando a chave não existe (ex.: localStorage.clear em outra aba)', () => {
-    expect(readMedications()).toEqual([])
+    expect(readStored().meds).toEqual([])
   })
 
   it('retorna a lista salva', () => {
     store.set(KEY, JSON.stringify([taken]))
-    expect(readMedications()).toEqual([taken])
+    expect(readStored().meds).toEqual([taken])
   })
 
   it.each(['{', 'null', '42', '{"id":"1"}'])('retorna null para conteúdo corrompido: %s', (raw) => {
     store.set(KEY, raw)
-    expect(readMedications()).toBeNull()
+    expect(readStored().meds).toBeNull()
   })
 
   it('retorna null quando o localStorage está bloqueado', () => {
@@ -127,6 +128,75 @@ describe('readMedications', () => {
         throw new Error('SecurityError')
       },
     })
-    expect(readMedications()).toBeNull()
+    expect(readStored().meds).toBeNull()
+  })
+})
+
+describe('conteúdo danificado', () => {
+  const invalid = { ...taken, intervalHours: '12' }
+  const partial = JSON.stringify([invalid, never])
+  const backups = () => JSON.parse(store.get(BACKUP_KEY)!) as unknown
+
+  it.each([
+    ['JSON corrompido', '{', true],
+    ['conteúdo que não é lista', 'null', true],
+    ['um registro inválido', partial, true],
+    ['lista válida', JSON.stringify([taken, never]), false],
+    ['lista vazia', '[]', false],
+  ])('sinaliza %s', (_case, raw, damaged) => {
+    store.set(KEY, raw)
+    expect(readStored().damaged).toBe(damaged)
+  })
+
+  it('não sinaliza dano sem dados ou com localStorage bloqueado', () => {
+    expect(readStored().damaged).toBe(false)
+    vi.stubGlobal('localStorage', {
+      getItem: () => {
+        throw new Error('SecurityError')
+      },
+    })
+    expect(readStored().damaged).toBe(false)
+  })
+
+  it.each(['{', partial])('guarda o original antes de gravar por cima: %s', (raw) => {
+    store.set(KEY, raw)
+    saveMedications([never])
+    saveMedications([])
+    expect(backups()).toEqual([raw])
+    expect(loadMedications()).toEqual([])
+  })
+
+  it('não cria backup quando o conteúdo é válido', () => {
+    saveMedications([taken])
+    saveMedications([never])
+    expect(store.has(BACKUP_KEY)).toBe(false)
+  })
+
+  it('acumula danos diferentes sem repetir o mesmo conteúdo', () => {
+    for (const raw of ['{', partial, '{']) {
+      store.set(KEY, raw)
+      saveMedications([never])
+    }
+    expect(backups()).toEqual(['{', partial])
+  })
+
+  it.each(['{', '"texto"'])('preserva um backup ilegível: %s', (previous) => {
+    store.set(BACKUP_KEY, previous)
+    store.set(KEY, partial)
+    saveMedications([never])
+    expect(backups()).toEqual([previous, partial])
+  })
+
+  it('não substitui o original se o backup falhar', () => {
+    store.set(KEY, partial)
+    vi.stubGlobal('localStorage', {
+      getItem: (key: string) => store.get(key) ?? null,
+      setItem: (key: string, value: string) => {
+        if (key === BACKUP_KEY) throw new Error('QuotaExceededError')
+        store.set(key, value)
+      },
+    })
+    expect(() => saveMedications([never])).toThrow('QuotaExceededError')
+    expect(store.get(KEY)).toBe(partial)
   })
 })
