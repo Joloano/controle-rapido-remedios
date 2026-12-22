@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import type { Medication } from '../domain/types'
-import { BottomSheet, FIELD_CLASS, SECONDARY_CLASS } from './BottomSheet'
+import { BottomSheet } from './BottomSheet'
+import { FIELD, SEGMENT, SEGMENT_GROUP, SEGMENT_IDLE } from './styles'
 
 const QUICK_INTERVALS = [4, 6, 8, 12, 24]
 
@@ -27,8 +28,10 @@ export function MedicationDialog({ med, onSave, onDelete, onClose }: MedicationD
           <button
             type="button"
             onClick={() => (confirmingDelete ? onDelete() : setConfirmingDelete(true))}
-            className={`${SECONDARY_CLASS} border-red-700 ${
-              confirmingDelete ? 'bg-red-700 text-white' : 'text-red-800'
+            className={`min-h-14 w-full rounded-md px-4 text-lg font-semibold ${
+              confirmingDelete
+                ? 'bg-danger text-white'
+                : 'text-danger underline underline-offset-4 hover:bg-bg'
             }`}
           >
             {confirmingDelete ? 'Toque de novo para excluir' : 'Excluir remédio'}
@@ -37,7 +40,7 @@ export function MedicationDialog({ med, onSave, onDelete, onClose }: MedicationD
       }
     >
       <label className="flex flex-col gap-2 text-lg font-semibold">
-        Nome
+        Nome do remédio
         <input
           value={name}
           onChange={(event) => setName(event.target.value)}
@@ -46,13 +49,13 @@ export function MedicationDialog({ med, onSave, onDelete, onClose }: MedicationD
           title="Informe o nome do remédio"
           maxLength={80}
           autoComplete="off"
-          className={FIELD_CLASS}
+          className={FIELD}
         />
       </label>
 
       <fieldset className="flex flex-col gap-2">
-        <legend className="mb-2 text-lg font-semibold">Intervalo</legend>
-        <div className="grid grid-cols-5 gap-2">
+        <legend className="mb-2 text-lg font-semibold">Tomar a cada</legend>
+        <div className={SEGMENT_GROUP}>
           {QUICK_INTERVALS.map((quick) => {
             const selected = Number(hours) === quick
             return (
@@ -61,18 +64,14 @@ export function MedicationDialog({ med, onSave, onDelete, onClose }: MedicationD
                 type="button"
                 aria-pressed={selected}
                 onClick={() => setHours(String(quick))}
-                className={`min-h-14 rounded-xl border-2 text-lg font-bold ${
-                  selected
-                    ? 'border-slate-950 bg-slate-950 text-white'
-                    : 'border-slate-500 bg-white'
-                }`}
+                className={`${SEGMENT} text-lg ${selected ? 'bg-text text-white' : SEGMENT_IDLE}`}
               >
                 {quick}h
               </button>
             )
           })}
         </div>
-        <label className="flex flex-col gap-2 text-lg">
+        <label className="mt-1 grid grid-cols-[1fr_8rem] items-center gap-4 text-lg">
           Outro intervalo, em horas
           <input
             type="number"
@@ -83,7 +82,7 @@ export function MedicationDialog({ med, onSave, onDelete, onClose }: MedicationD
             min={0.25}
             max={720}
             step={0.25}
-            className={FIELD_CLASS}
+            className={FIELD}
           />
         </label>
       </fieldset>

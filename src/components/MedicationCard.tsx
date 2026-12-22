@@ -1,12 +1,13 @@
-import { formatDoseTime, formatInterval } from '../domain/format'
+import { formatClock, formatDoseDay, formatDoseTime, formatInterval } from '../domain/format'
 import { getDoseStatus } from '../domain/schedule'
 import type { DoseStatus, Medication } from '../domain/types'
+import { OUTLINE_BUTTON, PRIMARY_BUTTON, TEXT_BUTTON } from './styles'
 
-const STATUS_STYLES: Record<DoseStatus, { card: string; next: string }> = {
-  overdue: { card: 'border-red-700', next: 'bg-red-100 text-red-900' },
-  due_soon: { card: 'border-amber-600', next: 'bg-amber-100 text-amber-950' },
-  scheduled: { card: 'border-slate-400', next: 'bg-slate-100 text-slate-950' },
-  pending: { card: 'border-slate-400', next: 'bg-slate-100 text-slate-950' },
+const STATUS_COLOR: Record<DoseStatus, string> = {
+  overdue: 'text-danger',
+  due_soon: 'text-warning',
+  scheduled: 'text-text',
+  pending: 'text-muted',
 }
 
 interface MedicationCardProps {
@@ -19,51 +20,70 @@ interface MedicationCardProps {
 
 export function MedicationCard({ med, now, onTake, onAdjust, onEdit }: MedicationCardProps) {
   const { status, label, nextDoseAt } = getDoseStatus(med, now)
-  const styles = STATUS_STYLES[status]
+  // Doses que pedem ação ganham horário maior e botão cheio; as demais ficam
+  // discretas, o que também desencoraja registrar uma dose antes da hora.
+  const isUrgent = status === 'overdue' || status === 'due_soon'
+  const nextDay = nextDoseAt && formatDoseDay(nextDoseAt, now)
+  const adjustText = med.lastTakenAt === null ? 'Informar' : 'Ajustar'
 
   return (
-    <li className={`flex flex-col gap-3 rounded-2xl border-2 bg-white p-4 ${styles.card}`}>
-      <div className="flex items-start justify-between gap-3">
-        <div className="min-w-0">
-          <h2 className="text-2xl font-bold break-words">{med.name}</h2>
-          <p className="text-lg text-slate-700">{formatInterval(med.intervalHours)}</p>
+    <li
+      className={`grid gap-x-8 gap-y-2 border-b border-border px-4 pt-3 pb-5 sm:grid-cols-[1fr_13rem] sm:items-end ${
+        isUrgent ? 'bg-surface' : ''
+      }`}
+    >
+      <div className="min-w-0">
+        <div className="flex items-start justify-between gap-4 sm:justify-start">
+          <h2 className="min-w-0 pt-2.5 text-xl leading-7 font-bold break-words">{med.name}</h2>
+          <button
+            type="button"
+            onClick={onEdit}
+            aria-label={`Editar ${med.name}`}
+            className={`${TEXT_BUTTON} shrink-0`}
+          >
+            Editar
+          </button>
         </div>
-        <button
-          type="button"
-          onClick={onEdit}
-          aria-label={`Editar ${med.name}`}
-          className="min-h-12 shrink-0 rounded-xl border-2 border-slate-500 px-4 font-semibold active:bg-slate-100"
-        >
-          Editar
-        </button>
+        <p className="-mt-2 text-muted">{formatInterval(med.intervalHours)}</p>
+
+        {nextDoseAt && (
+          <>
+            <p className="mt-3 font-semibold">Próxima dose{nextDay && ` ${nextDay}`}</p>
+            <p className={`flex flex-wrap items-baseline gap-x-3 ${STATUS_COLOR[status]}`}>
+              <time
+                dateTime={nextDoseAt.toISOString()}
+                className={`font-mono font-bold tracking-tighter tabular-nums ${
+                  isUrgent ? 'text-6xl' : 'text-4xl'
+                }`}
+              >
+                {formatClock(nextDoseAt)}
+              </time>
+              <span className="text-lg font-semibold">{label}</span>
+            </p>
+          </>
+        )}
+
+        <p className="flex flex-wrap items-center gap-x-4 text-muted tabular-nums">
+          Última dose:{' '}
+          {med.lastTakenAt === null ? label : formatDoseTime(new Date(med.lastTakenAt), now)}
+          <button
+            type="button"
+            onClick={onAdjust}
+            aria-label={`${adjustText} horário da última dose de ${med.name}`}
+            className={`${TEXT_BUTTON} text-text`}
+          >
+            {adjustText}
+          </button>
+        </p>
       </div>
-
-      <p className="text-lg text-slate-700">
-        Última dose:{' '}
-        {med.lastTakenAt === null ? label : formatDoseTime(new Date(med.lastTakenAt), now)}
-      </p>
-
-      <p className={`rounded-xl p-3 text-xl font-bold ${styles.next}`}>
-        {nextDoseAt === null
-          ? 'Próxima: registre a primeira dose'
-          : `Próxima: ${formatDoseTime(nextDoseAt, now)} — ${label}`}
-      </p>
 
       <button
         type="button"
         onClick={onTake}
-        aria-label={`Tomei ${med.name} agora`}
-        className="min-h-16 rounded-xl bg-emerald-800 px-5 text-xl font-bold text-white active:bg-emerald-950"
+        aria-label={`Tomei agora: ${med.name}`}
+        className={isUrgent ? `${PRIMARY_BUTTON} min-h-16 text-xl` : `${OUTLINE_BUTTON} min-h-14 text-lg`}
       >
         Tomei agora
-      </button>
-      <button
-        type="button"
-        onClick={onAdjust}
-        aria-label={`Ajustar horário da última dose de ${med.name}`}
-        className="min-h-12 rounded-xl text-lg font-semibold underline underline-offset-4 active:bg-slate-100"
-      >
-        Ajustar horário da última dose
       </button>
     </li>
   )

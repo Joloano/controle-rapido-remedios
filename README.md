@@ -1,35 +1,24 @@
-<div align="center">
-
-<img src="public/icon-192.png" alt="" width="88" />
-
 # Controle Rápido de Remédios
 
-**Tomou o remédio? Um toque registra a dose e mostra a hora exata da próxima.**
+[![CI](https://github.com/Joloano/controle-rapido-remedios/actions/workflows/ci.yml/badge.svg)](https://github.com/Joloano/controle-rapido-remedios/actions/workflows/ci.yml)
 
-![React 19](https://img.shields.io/badge/React-19-149ECA?logo=react&logoColor=white)
-![TypeScript](https://img.shields.io/badge/TypeScript-strict-3178C6?logo=typescript&logoColor=white)
-![Vite](https://img.shields.io/badge/Vite-8-646CFF?logo=vite&logoColor=white)
-![Tailwind CSS](https://img.shields.io/badge/Tailwind_CSS-4-0E7490?logo=tailwindcss&logoColor=white)
+Você toca em "Tomei agora" e o app mostra a que horas é a próxima dose. É uma tela só, feita para o celular, sem conta e sem servidor: os registros ficam no navegador do próprio aparelho.
 
-<img src="docs/lista.jpg" alt="Lista de remédios: Losartana atrasada há 20 minutos e Dipirona com a próxima dose em 20 minutos" width="280" />
-&nbsp;&nbsp;
-<img src="docs/ajustar-horario.jpg" alt="Painel para ajustar o horário da última dose, com atalhos de 10, 20 e 30 minutos e 1 hora" width="280" />
+<p>
+  <img src="docs/lista.jpg" width="270" alt="Lista com a Losartana atrasada há 20 minutos em destaque e a Amoxicilina, com próxima dose às 16:39, em segundo plano" />
+  <img src="docs/ajustar-horario.jpg" width="270" alt="Painel para informar quando a Losartana foi tomada, com atalhos de 10, 20 e 30 minutos e 1 hora e a próxima dose já calculada" />
+</p>
 
-</div>
+A lista segue a urgência. Uma dose atrasada, ou que vence em até 30 minutos, aparece no topo com o horário maior e o botão preenchido; as outras ficam discretas até chegar a hora.
 
-## Funcionalidades
+Se você tocou sem querer, há 5 segundos para desfazer. Se tomou e só lembrou depois, "Ajustar" corrige o horário e mostra a próxima dose antes de salvar. O intervalo pode ser um dos atalhos, de 4 a 24 horas, ou qualquer valor em passos de 15 minutos.
 
-- **Registro em um toque:** "Tomei agora" salva o horário, com 5 segundos para desfazer.
-- **Próxima dose em destaque:** horário exato e tempo restante, atualizados a cada 30 segundos.
-- **Ordem de urgência:** atrasados primeiro, depois os mais próximos e, por último, os sem registro.
-- **Esqueceu de registrar?** Ajuste o horário da última dose, com atalhos como "há 20min".
-- **Intervalos flexíveis:** 4h, 6h, 8h, 12h, 24h ou um valor personalizado, como 1,5 hora.
-- **Privacidade:** sem conta e sem servidor. Os dados ficam só no navegador do aparelho.
-- **Tela inicial:** pode ser adicionado à tela inicial do celular quando publicado em HTTPS.
+> [!IMPORTANT]
+> O app ajuda a lembrar horários, mas não substitui orientação médica. Siga a prescrição do seu médico ou farmacêutico.
 
-## Como rodar
+## Rodar no seu computador
 
-Requer Node.js 22.12 ou uma versão LTS mais recente.
+Com Node.js 22.12 ou uma versão LTS mais recente:
 
 ```bash
 git clone https://github.com/Joloano/controle-rapido-remedios.git
@@ -38,48 +27,31 @@ npm install
 npm run dev
 ```
 
-Depois, abra http://localhost:5173.
+O app abre em http://localhost:5173. Antes de enviar uma mudança, rode as mesmas verificações do CI:
 
-| Script | O que faz |
-| --- | --- |
-| `npm run dev` | Inicia o servidor de desenvolvimento |
-| `npm run typecheck` | Checa os tipos com TypeScript |
-| `npm run test` | Roda os testes com Vitest |
-| `npm run build` | Gera a versão de produção em `dist/` |
-| `npm run preview` | Serve localmente a versão de produção |
-
-## Estrutura
-
-```text
-src/
-├── domain/       Cálculo das doses, status, ordenação e formatação (funções puras)
-├── storage/      Leitura e gravação no localStorage, com validação
-├── components/   Cards, painéis e aviso de desfazer
-└── App.tsx       Estado da tela e ligação entre as partes
+```bash
+npm run typecheck && npm run test && npm run build
 ```
 
-## Decisões técnicas
+## Como o código está dividido
 
-- **Regras fora da interface:** o cálculo recebe o horário atual como parâmetro, o que permite testar atrasos e viradas de meia-noite sem depender do relógio.
-- **Datas em UTC:** são gravadas em ISO 8601 e convertidas para o fuso do aparelho só na exibição.
-- **Poucas dependências:** em produção, só React e React DOM. Os painéis usam o elemento nativo `<dialog>`.
-- **Proteção contra toque duplo:** a lista se reordena após o registro, então um segundo toque imediato é ignorado para não registrar outro remédio.
+| Pasta | Responsabilidade |
+| --- | --- |
+| `src/domain` | Cálculo da próxima dose, status, ordenação e formatação, em funções puras |
+| `src/storage` | Leitura, validação e gravação no `localStorage`, inclusive entre abas |
+| `src/components` | Itens da lista, painéis e avisos |
+| `src/App.tsx` | Estado da tela e ligação entre as partes |
 
-## Limitações
+React, TypeScript, Vite e Tailwind CSS formam a base; em produção, as únicas dependências são React e React DOM.
 
-- Não envia notificações nem alarmes.
-- Não abre sem internet.
-- Limpar os dados do navegador apaga os registros, e eles não são sincronizados entre aparelhos.
+O cálculo recebe o horário atual como parâmetro, então os testes cobrem atrasos e viradas de meia-noite sem depender do relógio. As datas são gravadas em UTC e só viram horário local na exibição.
 
-As melhorias planejadas estão nas [issues](https://github.com/Joloano/controle-rapido-remedios/issues).
+Como a lista se reordena a cada registro, um segundo toque imediato cairia em outro remédio. Por isso, "Tomei agora" ignora toques repetidos por 0,7 segundo.
 
-## Como contribuir
+## O que ele ainda não faz
 
-1. Escolha ou abra uma [issue](https://github.com/Joloano/controle-rapido-remedios/issues).
-2. Crie uma branch a partir da `main`.
-3. Antes de abrir o pull request, confirme que `npm run typecheck`, `npm run test` e `npm run build` passam.
+- Enviar notificações ou alarmes.
+- Abrir sem internet.
+- Sincronizar aparelhos ou recuperar registros depois que os dados do navegador são apagados.
 
-As convenções do projeto estão no [CLAUDE.md](CLAUDE.md).
-
-> [!IMPORTANT]
-> Este app é um apoio para lembrar horários e não substitui orientação médica. Siga sempre a prescrição do seu médico ou farmacêutico.
+O que está planejado fica nas [issues](https://github.com/Joloano/controle-rapido-remedios/issues). Para contribuir, escolha uma, crie uma branch a partir da `main` e abra um pull request; o merge depende do CI. As convenções estão no [CLAUDE.md](CLAUDE.md), e o padrão visual e de texto, na skill [layout-autoral-pro](.claude/skills/layout-autoral-pro/SKILL.md).
