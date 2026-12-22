@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { formatDoseTime, formatInterval, toDateTimeInputValue } from './format'
+import { formatClock, formatDoseDay, formatDoseTime, formatInterval, toDateTimeInputValue } from './format'
 
 describe('formatInterval', () => {
   it.each([
@@ -33,5 +33,19 @@ describe('toDateTimeInputValue', () => {
   it('volta ao mesmo minuto ao ser lido pelo navegador', () => {
     const date = new Date(2026, 11, 31, 23, 50)
     expect(new Date(toDateTimeInputValue(date))).toEqual(date)
+  })
+})
+
+describe('formatClock e formatDoseDay', () => {
+  const now = new Date(2026, 11, 31, 23, 50)
+
+  it('separa o horário do dia', () => {
+    const tomorrow = new Date(2027, 0, 1, 7, 5)
+    expect(formatClock(tomorrow)).toBe('07:05')
+    expect(formatDoseDay(tomorrow, now)).toBe('amanhã')
+  })
+
+  it('não informa o dia quando é hoje', () => {
+    expect(formatDoseDay(new Date(2026, 11, 31, 0, 0), now)).toBeNull()
   })
 })

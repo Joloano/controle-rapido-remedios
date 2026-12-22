@@ -1,8 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
 import { AdjustDoseDialog } from './components/AdjustDoseDialog'
+import { EmptyState } from './components/EmptyState'
 import { Header } from './components/Header'
 import { MedicationCard } from './components/MedicationCard'
 import { MedicationDialog } from './components/MedicationDialog'
+import { DamagedDataNotice, UnsavedNotice } from './components/Notices'
 import { UndoToast } from './components/UndoToast'
 import { sortMedicationsByUrgency } from './domain/schedule'
 import type { Medication } from './domain/types'
@@ -164,38 +166,18 @@ export function App() {
   const visibleUndo = undo && isUndoCurrent(undo, meds) ? undo : null
 
   return (
-    <main className="mx-auto flex min-h-dvh max-w-md flex-col gap-5 bg-white p-4 pb-28 text-slate-950">
+    <main className="mx-auto min-h-dvh max-w-2xl pb-28">
       <Header onAdd={() => setDialog({ kind: 'edit', med: null })} />
 
-      {view.unsaved && (
-        <p role="alert" className="rounded-xl bg-red-700 p-4 text-lg font-bold text-white">
-          Não foi possível salvar neste aparelho. A última alteração será perdida ao fechar o app.
-        </p>
-      )}
-
+      {view.unsaved && <UnsavedNotice />}
       {view.damaged && !damageDismissed && (
-        <div
-          role="alert"
-          className="flex flex-col gap-3 rounded-xl border-2 border-amber-600 bg-amber-100 p-4 text-lg text-amber-950"
-        >
-          <p>
-            <strong>Parte dos dados salvos não pôde ser lida.</strong> Confira se falta algum
-            remédio na lista. O conteúdo original continua guardado neste aparelho.
-          </p>
-          <button
-            type="button"
-            onClick={() => setDamageDismissed(true)}
-            className="min-h-12 rounded-xl border-2 border-amber-950 font-bold active:bg-amber-200"
-          >
-            Entendi
-          </button>
-        </div>
+        <DamagedDataNotice onDismiss={() => setDamageDismissed(true)} />
       )}
 
       {meds.length === 0 ? (
-        <p className="py-10 text-center text-xl text-slate-700">Nenhum remédio cadastrado.</p>
+        <EmptyState />
       ) : (
-        <ul className="flex flex-col gap-4">
+        <ul>
           {sortMedicationsByUrgency(meds, now).map((med) => (
             <MedicationCard
               key={med.id}

@@ -1,8 +1,9 @@
 import { useState } from 'react'
-import { toDateTimeInputValue } from '../domain/format'
-import { formatMinutes } from '../domain/schedule'
+import { formatDoseTime, toDateTimeInputValue } from '../domain/format'
+import { formatMinutes, getNextDoseAt } from '../domain/schedule'
 import type { Medication } from '../domain/types'
-import { BottomSheet, FIELD_CLASS } from './BottomSheet'
+import { BottomSheet } from './BottomSheet'
+import { FIELD, SEGMENT, SEGMENT_GROUP, SEGMENT_IDLE } from './styles'
 
 const QUICK_MINUTES_AGO = [10, 20, 30, 60]
 
@@ -18,19 +19,22 @@ export function AdjustDoseDialog({ med, now, onSave, onClose }: AdjustDoseDialog
     toDateTimeInputValue(med.lastTakenAt === null ? now : new Date(med.lastTakenAt)),
   )
 
+  const takenAt = new Date(value)
+  const isValid = !Number.isNaN(takenAt.getTime()) && takenAt <= now
+
   return (
     <BottomSheet
       title={`Quando tomou ${med.name}?`}
-      onSubmit={() => onSave(new Date(value).toISOString())}
+      onSubmit={() => onSave(takenAt.toISOString())}
       onClose={onClose}
     >
-      <div className="grid grid-cols-4 gap-2">
+      <div className={SEGMENT_GROUP}>
         {QUICK_MINUTES_AGO.map((minutes) => (
           <button
             key={minutes}
             type="button"
             onClick={() => setValue(toDateTimeInputValue(new Date(Date.now() - minutes * 60_000)))}
-            className="min-h-14 rounded-xl border-2 border-slate-500 font-bold active:bg-slate-200"
+            className={`${SEGMENT} ${SEGMENT_IDLE}`}
           >
             há {formatMinutes(minutes)}
           </button>
@@ -44,9 +48,21 @@ export function AdjustDoseDialog({ med, now, onSave, onClose }: AdjustDoseDialog
           onChange={(event) => setValue(event.target.value)}
           required
           max={toDateTimeInputValue(now)}
-          className={FIELD_CLASS}
+          className={`${FIELD} tabular-nums`}
         />
       </label>
+      <p aria-live="polite" className="text-lg">
+        {isValid ? (
+          <>
+            Próxima dose:{' '}
+            <strong className="tabular-nums">
+              {formatDoseTime(getNextDoseAt(takenAt.toISOString(), med.intervalHours), now)}
+            </strong>
+          </>
+        ) : (
+          'Informe um horário que já passou.'
+        )}
+      </p>
     </BottomSheet>
   )
 }

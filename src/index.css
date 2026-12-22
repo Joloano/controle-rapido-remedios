@@ -1,1 +1,45 @@
 @import "tailwindcss";
+
+/* Contraste mínimo de 4,5:1 para textos e 3:1 para bordas de controles. */
+@theme {
+  --color-bg: #f1f4f1;
+  --color-surface: #ffffff;
+  --color-border: #c5cec8;
+  --color-control: #66756d;
+  --color-text: #14201b;
+  --color-muted: #46554d;
+  --color-accent: #006045;
+  --color-accent-strong: #00432f;
+  --color-danger: #a8140f;
+  --color-warning: #854700;
+
+  --font-mono: ui-monospace, "SF Mono", "Cascadia Mono", "Roboto Mono", Menlo, Consolas, monospace;
+
+  --animate-rise: rise 180ms ease-out;
+
+  @keyframes rise {
+    from {
+      opacity: 0;
+      transform: translateY(12px);
+    }
+  }
+}
+
+@layer base {
+  body {
+    background: var(--color-bg);
+    color: var(--color-text);
+  }
+
+  :focus-visible {
+    outline: 3px solid var(--color-accent);
+    outline-offset: 2px;
+  }
+
+  button {
+    cursor: pointer;
+    transition:
+      background-color 140ms ease-out,
+      color 140ms ease-out;
+  }
+}
