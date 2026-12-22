@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Medication } from '../domain/types'
-import { loadMedications, saveMedications } from './medicationsStorage'
+import { loadMedications, readMedications, saveMedications } from './medicationsStorage'
 
 const KEY = 'meds_tracker_v1'
 
@@ -103,5 +103,30 @@ describe('loadMedications', () => {
       },
     })
     expect(loadMedications()).toEqual([])
+  })
+})
+
+describe('readMedications', () => {
+  it('retorna lista vazia quando a chave não existe (ex.: localStorage.clear em outra aba)', () => {
+    expect(readMedications()).toEqual([])
+  })
+
+  it('retorna a lista salva', () => {
+    store.set(KEY, JSON.stringify([taken]))
+    expect(readMedications()).toEqual([taken])
+  })
+
+  it.each(['{', 'null', '42', '{"id":"1"}'])('retorna null para conteúdo corrompido: %s', (raw) => {
+    store.set(KEY, raw)
+    expect(readMedications()).toBeNull()
+  })
+
+  it('retorna null quando o localStorage está bloqueado', () => {
+    vi.stubGlobal('localStorage', {
+      getItem: () => {
+        throw new Error('SecurityError')
+      },
+    })
+    expect(readMedications()).toBeNull()
   })
 })

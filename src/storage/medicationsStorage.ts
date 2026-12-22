@@ -18,17 +18,26 @@ function isMedication(value: unknown): value is Medication {
 }
 
 /**
- * Lê a lista salva. Retorna lista vazia se não houver dados, se o JSON for
- * inválido ou se o localStorage estiver inacessível. Registros inválidos são
- * descartados sem afetar os demais.
+ * Lê a lista salva. Retorna `[]` quando não há chave (inclusive após
+ * `localStorage.clear()` em outra aba). Retorna `null` quando não é possível
+ * ler (localStorage bloqueado ou conteúdo corrompido), para que quem chama use
+ * a memória em vez de tratar a falha como "lista vazia". Registros inválidos
+ * são descartados sem afetar os demais.
  */
-export function loadMedications(): Medication[] {
+export function readMedications(): Medication[] | null {
   try {
-    const parsed: unknown = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? '[]')
-    return Array.isArray(parsed) ? parsed.filter(isMedication) : []
+    const raw = localStorage.getItem(STORAGE_KEY)
+    if (raw === null) return []
+    const parsed: unknown = JSON.parse(raw)
+    return Array.isArray(parsed) ? parsed.filter(isMedication) : null
   } catch {
-    return []
+    return null
   }
+}
+
+/** Lista salva para a carga inicial: `[]` também quando a leitura falha. */
+export function loadMedications(): Medication[] {
+  return readMedications() ?? []
 }
 
 /**

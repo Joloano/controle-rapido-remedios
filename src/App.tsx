@@ -6,7 +6,18 @@ import { MedicationDialog } from './components/MedicationDialog'
 import { UndoToast } from './components/UndoToast'
 import { sortMedicationsByUrgency } from './domain/schedule'
 import type { Medication } from './domain/types'
-import { loadMedications, saveMedications } from './storage/medicationsStorage'
+import {
+  type Change,
+  type MedicationPatch,
+  addMedication,
+  editMedication,
+  findMedication,
+  registerDose,
+  removeMedication,
+  undoDose,
+} from './storage/medicationChanges'
+import { createMedicationList, type ListView } from './storage/medicationList'
+import { STORAGE_KEY } from './storage/medicationsStorage'
 
 const REFRESH_MS = 30_000
 const UNDO_MS = 5_000
@@ -19,27 +30,54 @@ interface UndoState {
   kind: 'take' | 'adjust'
   medId: string
   name: string
+  /** Dose que este registro gravou; o desfazer só age se ela ainda estiver salva. */
+  registeredAt: string
   previousTakenAt: string | null
 }
 
+/** O diálogo some se o remédio que ele edita/ajusta foi excluído em outra aba. */
+function isDialogCurrent(dialog: DialogState, meds: readonly Medication[]): boolean {
+  return dialog.med === null || findMedication(meds, dialog.med.id) !== undefined
+}
+
+/** Desfazer só vale enquanto a dose registrada ainda é a salva (issue #2). */
+function isUndoCurrent(undo: UndoState, meds: readonly Medication[]): boolean {
+  return findMedication(meds, undo.medId)?.lastTakenAt === undo.registeredAt
+}
+
 export function App() {
-  const [meds, setMeds] = useState(loadMedications)
+  const [list] = useState(createMedicationList)
+  const [view, setView] = useState<ListView>(() => list.read())
   const [now, setNow] = useState(() => new Date())
   const [dialog, setDialog] = useState<DialogState | null>(null)
   const [undo, setUndo] = useState<UndoState | null>(null)
-  const [saveFailed, setSaveFailed] = useState(false)
   const lastTapRef = useRef(0)
+  const meds = view.meds
 
   useEffect(() => {
     const refresh = () => setNow(new Date())
+    const syncFromStorage = () => {
+      setView(list.read())
+      refresh()
+    }
+    // Evento `storage` chega em outras abas; `key === null` indica localStorage.clear().
+    const onStorage = (event: StorageEvent) => {
+      if (event.key === null || event.key === STORAGE_KEY) syncFromStorage()
+    }
+    const onVisibility = () => {
+      refresh()
+      if (document.visibilityState === 'visible') syncFromStorage()
+    }
     const timer = setInterval(refresh, REFRESH_MS)
     // O celular pausa o timer em segundo plano: atualiza ao voltar para o app.
-    document.addEventListener('visibilitychange', refresh)
+    document.addEventListener('visibilitychange', onVisibility)
+    window.addEventListener('storage', onStorage)
     return () => {
       clearInterval(timer)
-      document.removeEventListener('visibilitychange', refresh)
+      document.removeEventListener('visibilitychange', onVisibility)
+      window.removeEventListener('storage', onStorage)
     }
-  }, [])
+  }, [list])
 
   useEffect(() => {
     if (!undo) return
@@ -47,19 +85,17 @@ export function App() {
     return () => clearTimeout(timer)
   }, [undo])
 
-  function updateMeds(next: Medication[]) {
-    setMeds(next)
-    setNow(new Date())
-    try {
-      saveMedications(next)
-      setSaveFailed(false)
-    } catch {
-      setSaveFailed(true)
-    }
+  function syncView(): ListView {
+    const next = list.read()
+    setView(next)
+    return next
   }
 
-  function setLastTaken(id: string, lastTakenAt: string | null) {
-    updateMeds(meds.map((med) => (med.id === id ? { ...med, lastTakenAt } : med)))
+  function commit(change: Change): ListView {
+    const next = list.apply(change)
+    setView(next)
+    setNow(new Date())
+    return next
   }
 
   function handleTake(med: Medication) {
@@ -67,56 +103,70 @@ export function App() {
     if (takenAt - lastTapRef.current < DOUBLE_TAP_MS) return
     lastTapRef.current = takenAt
 
-    setLastTaken(med.id, new Date(takenAt).toISOString())
+    const current = findMedication(syncView().meds, med.id)
+    if (!current) return
+    const iso = new Date(takenAt).toISOString()
+    commit((items) => registerDose(items, med.id, iso, current.lastTakenAt))
     setUndo({
       kind: 'take',
       medId: med.id,
-      name: med.name,
-      // Toque repetido no mesmo remédio: desfazer volta à dose original.
+      name: current.name,
+      registeredAt: iso,
+      // Toque repetido no mesmo remédio: desfazer volta à dose anterior ao primeiro toque,
+      // desde que a dose salva ainda seja a deste registro.
       previousTakenAt:
-        undo?.kind === 'take' && undo.medId === med.id ? undo.previousTakenAt : med.lastTakenAt,
+        undo?.kind === 'take' && undo.medId === med.id && current.lastTakenAt === undo.registeredAt
+          ? undo.previousTakenAt
+          : current.lastTakenAt,
     })
   }
 
   function handleAdjust(med: Medication, lastTakenAt: string) {
-    setLastTaken(med.id, lastTakenAt)
+    const current = findMedication(syncView().meds, med.id)
+    setDialog(null)
+    if (!current) return
+    commit((items) => registerDose(items, med.id, lastTakenAt, current.lastTakenAt))
     setUndo({
       kind: 'adjust',
       medId: med.id,
-      name: med.name,
-      previousTakenAt: med.lastTakenAt,
+      name: current.name,
+      registeredAt: lastTakenAt,
+      previousTakenAt: current.lastTakenAt,
     })
-    setDialog(null)
   }
 
   function handleUndo() {
     if (!undo) return
-    setLastTaken(undo.medId, undo.previousTakenAt)
+    commit((items) => undoDose(items, undo.medId, undo.registeredAt, undo.previousTakenAt))
     setUndo(null)
   }
 
-  function handleSave(values: Pick<Medication, 'name' | 'intervalHours'>) {
+  function handleSave(values: MedicationPatch) {
     const editing = dialog?.med
-    updateMeds(
-      editing
-        ? meds.map((med) => (med.id === editing.id ? { ...med, ...values } : med))
-        : [...meds, { id: Date.now().toString(36), lastTakenAt: null, ...values }],
-    )
+    if (editing) {
+      commit((items) => editMedication(items, editing.id, values))
+    } else {
+      const id = Date.now().toString(36)
+      commit((items) => addMedication(items, { id, lastTakenAt: null, ...values }))
+    }
     setDialog(null)
   }
 
   function handleDelete() {
     const id = dialog?.med?.id
-    updateMeds(meds.filter((med) => med.id !== id))
+    if (id !== undefined) commit((items) => removeMedication(items, id))
     if (undo?.medId === id) setUndo(null)
     setDialog(null)
   }
+
+  const openDialog = dialog && isDialogCurrent(dialog, meds) ? dialog : null
+  const visibleUndo = undo && isUndoCurrent(undo, meds) ? undo : null
 
   return (
     <main className="mx-auto flex min-h-dvh max-w-md flex-col gap-5 bg-white p-4 pb-28 text-slate-950">
       <Header onAdd={() => setDialog({ kind: 'edit', med: null })} />
 
-      {saveFailed && (
+      {view.unsaved && (
         <p role="alert" className="rounded-xl bg-red-700 p-4 text-lg font-bold text-white">
           Não foi possível salvar neste aparelho. A última alteração será perdida ao fechar o app.
         </p>
@@ -139,25 +189,25 @@ export function App() {
         </ul>
       )}
 
-      {undo && (
+      {visibleUndo && (
         <UndoToast
-          message={`${undo.name}: ${undo.kind === 'take' ? 'dose registrada' : 'horário ajustado'}`}
+          message={`${visibleUndo.name}: ${visibleUndo.kind === 'take' ? 'dose registrada' : 'horário ajustado'}`}
           onUndo={handleUndo}
         />
       )}
 
-      {dialog?.kind === 'adjust' && (
+      {openDialog?.kind === 'adjust' && (
         <AdjustDoseDialog
-          med={dialog.med}
+          med={openDialog.med}
           now={now}
-          onSave={(lastTakenAt) => handleAdjust(dialog.med, lastTakenAt)}
+          onSave={(lastTakenAt) => handleAdjust(openDialog.med, lastTakenAt)}
           onClose={() => setDialog(null)}
         />
       )}
 
-      {dialog?.kind === 'edit' && (
+      {openDialog?.kind === 'edit' && (
         <MedicationDialog
-          med={dialog.med}
+          med={openDialog.med}
           onSave={handleSave}
           onDelete={handleDelete}
           onClose={() => setDialog(null)}
