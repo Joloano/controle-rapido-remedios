@@ -8,7 +8,7 @@ import {
   undoDose,
 } from './medicationChanges'
 import { createMedicationList } from './medicationList'
-import { STORAGE_KEY } from './medicationsStorage'
+import { BACKUP_KEY, STORAGE_KEY } from './medicationsStorage'
 
 const T0 = '2026-01-10T08:00:00.000Z'
 const T1 = '2026-01-10T09:00:00.000Z'
@@ -234,5 +234,25 @@ describe('regressão: remédio excluído em outra aba', () => {
     expect(view.meds).toEqual([])
     expect(view.unsaved).toBe(false)
     expect(stored()).toEqual([])
+  })
+})
+
+describe('dados danificados', () => {
+  it('mantém o aviso depois de gravar, com o original no backup', () => {
+    const raw = JSON.stringify([{ ...remedioA, intervalHours: '6' }, remedioB])
+    store.set(STORAGE_KEY, raw)
+    const aba = createMedicationList()
+    expect(aba.read()).toMatchObject({ meds: [remedioB], damaged: true })
+
+    const view = aba.apply((meds) => registerDose(meds, 'b', T1, null))
+
+    expect(view).toMatchObject({ damaged: true, unsaved: false })
+    expect(JSON.parse(store.get(BACKUP_KEY)!)).toEqual([raw])
+    expect(createMedicationList().read().damaged).toBe(false)
+  })
+
+  it('não avisa quando os dados estão íntegros', () => {
+    seed([remedioA])
+    expect(createMedicationList().read().damaged).toBe(false)
   })
 })
